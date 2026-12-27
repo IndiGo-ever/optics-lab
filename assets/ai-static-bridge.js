@@ -106,8 +106,13 @@
   function chat(apiKey, bodyText) {
     var apiKeyClean = (apiKey || '').trim();
     if (!apiKeyClean) {
-      return Promise.resolve(errorResponse(401,
-        '在线 AI 助手需要 DeepSeek API Key。请点击 AI 窗口右上角 ⚙️，配置你自己的 Key（仅保存在本机浏览器）；常见问题也可以直接使用预设问答。'));
+      return Promise.resolve(jsonResponse(200, {
+        source: 'guest',
+        content: '当前是纯静态网页版，在线 AI 导师需要先配置你自己的 DeepSeek API Key。\n\n' +
+          '👉 点击 AI 窗口右上角的 ⚙️ → 输入 Key。Key 只保存在你的浏览器里，不会上传到这个平台。\n' +
+          '免费注册与创建 Key：https://platform.deepseek.com/api_keys\n\n' +
+          '配套的预设问答库可以直接使用；五个实验和统一分析页面不需要 Key。'
+      }));
     }
 
     var payload;
