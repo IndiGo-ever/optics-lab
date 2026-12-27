@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>物理实验仿真平台</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+            background: linear-gradient(135deg, #0a0a1a 0%, #111130 40%, #0d1b2a 100%);
+            min-height: 100vh;
+            color: #fff;
+            overflow-x: hidden;
+        }
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background:
+                radial-gradient(ellipse at 20% 20%, rgba(64,152,255,0.06) 0%, transparent 50%),
+                radial-gradient(ellipse at 80% 60%, rgba(0,255,204,0.04) 0%, transparent 50%),
+                radial-gradient(ellipse at 50% 80%, rgba(120,80,255,0.05) 0%, transparent 50%);
+            pointer-events: none; z-index: 0;
+        }
+
+        header {
+            text-align: center; padding: 50px 20px 30px;
+            position: relative; z-index: 1;
+        }
+        header h1 {
+            font-size: 2.8rem; font-weight: 700; margin-bottom: 8px;
+            background: linear-gradient(135deg, #60b8ff 0%, #00ffcc 50%, #a0d8ff 100%);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            background-clip: text; letter-spacing: 2px;
+        }
+        header p {
+            font-size: 1.1rem; color: rgba(255,255,255,0.45); letter-spacing: 1px;
+        }
+
+        .lab-container {
+            max-width: 1100px; margin: 0 auto;
+            padding: 20px 30px 60px; position: relative; z-index: 1;
+        }
+        .lab-title {
+            font-size: 1.8rem; margin-bottom: 36px; text-align: center;
+            color: rgba(255,255,255,0.85); font-weight: 600; letter-spacing: 2px;
+        }
+
+        /* ================================================
+           孔径函数家族大框
+           ================================================ */
+        .family-frame {
+            position: relative;
+            border: 2px dashed rgba(100,160,220,0.35);
+            border-radius: 24px;
+            padding: 32px 28px 24px;
+            background: rgba(100,160,220,0.025);
+            cursor: pointer;
+            transition: all 0.45s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+            margin-bottom: 40px;
+        }
+        .family-frame::before {
+            content: ''; position: absolute; top: -50%; left: -50%;
+            width: 200%; height: 200%;
+            background: radial-gradient(circle at center, rgba(100,160,220,0.03) 0%, transparent 60%);
+            opacity: 0; transition: opacity 0.45s ease; pointer-events: none;
+        }
+        .family-frame:hover {
+            border-color: rgba(100,180,240,0.7);
+            border-style: solid;
+            background: rgba(100,160,220,0.05);
+            box-shadow:
+                0 0 40px rgba(100,160,240,0.12),
+                0 0 80px rgba(100,160,240,0.06),
+                inset 0 0 30px rgba(100,160,240,0.04);
+            transform: translateY(-2px);
+        }
+        .family-frame:hover::before { opacity: 1; }
+        .family-frame:hover .family-hint {
+            opacity: 1; transform: translateY(0);
+            color: rgba(100,180,240,0.9);
+        }
+
+        .family-header {
+            text-align: center; margin-bottom: 24px;
+            position: relative; z-index: 1;
+        }
+        .family-formula {
+            display: inline-block;
+            font-family: 'Cambria Math', 'Times New Roman', 'Georgia', serif;
+            font-size: 1.2rem; font-style: italic;
+            color: rgba(180,210,240,0.75);
+            background: rgba(0,0,0,0.3);
+            padding: 8px 24px; border-radius: 20px;
+            letter-spacing: 1px; margin-bottom: 6px;
+            transition: all 0.4s ease;
+        }
+        .family-frame:hover .family-formula {
+            color: rgba(180,220,255,0.95);
+            background: rgba(0,0,0,0.45);
+            box-shadow: 0 0 16px rgba(100,160,240,0.15);
+        }
+        .family-subtitle {
+            display: block; font-size: 0.95rem;
+            color: rgba(255,255,255,0.4); letter-spacing: 3px;
+            margin-top: 4px; transition: color 0.4s ease;
+        }
+        .family-frame:hover .family-subtitle { color: rgba(255,255,255,0.6); }
+
+        /* 2×2 卡片网格 */
+        .family-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            position: relative; z-index: 1;
+        }
+        @media (max-width: 750px) {
+            .family-grid { grid-template-columns: 1fr; }
+        }
+
+        /* 底部提示文字 */
+        .family-hint {
+            text-align: center; padding-top: 20px;
+            font-size: 0.9rem; color: rgba(100,160,220,0.45);
+            letter-spacing: 2px;
+            opacity: 0; transform: translateY(6px);
+            transition: all 0.45s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+            position: relative; z-index: 1;
+        }
+        .family-hint-dot {
+            display: inline-block; width: 5px; height: 5px;
+            border-radius: 50%; background: rgba(100,180,240,0.6);
+            margin: 0 8px 2px;
+            animation: hintPulse 2s ease-in-out infinite;
+        }
+        .family-hint-dot:nth-child(2) { animation-delay: 0.4s; }
+        .family-hint-dot:nth-child(3) { animation-delay: 0.8s; }
+
+        @keyframes hintPulse {
+            0%, 100% { opacity: 0.3; transform: scale(0.8); }
+            50% { opacity: 1; transform: scale(1.3); }
+        }
+
+        /* ================================================
+           实验卡片
+           ================================================ */
+        .experiment-card {
+            display: block;
+            background: rgba(255,255,255,0.04);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 16px;
+            padding: 22px 20px;
+            text-decoration: none; color: inherit;
+            transition: all 0.35s ease;
+            position: relative; z-index: 2;
+        }
+        .experiment-card:hover {
+            transform: translateY(-4px);
+            background: rgba(255,255,255,0.08);
+            border-color: rgba(0,255,204,0.3);
+            box-shadow: 0 12px 32px rgba(0,0,0,0.3), 0 0 20px rgba(0,255,204,0.06);
+        }
+        .experiment-card:active {
+            transform: scale(0.98);
+            transition: all 0.1s ease;
+        }
+
+        .card-top-row {
+            display: flex; align-items: center; gap: 12px; margin-bottom: 10px;
+        }
+        .card-icon {
+            font-size: 2rem; flex-shrink: 0;
+            width: 44px; height: 44px;
+            display: flex; align-items: center; justify-content: center;
+            background: rgba(255,255,255,0.04); border-radius: 12px;
+        }
+        .card-title-group { flex: 1; }
+        .card-title {
+            font-size: 1.1rem; font-weight: 600; color: #e8e8e8; margin-bottom: 2px;
+        }
+        .card-aperture-label {
+            font-size: 0.76rem; color: rgba(160,200,240,0.55);
+            font-family: 'Consolas', 'Courier New', monospace; letter-spacing: 0.5px;
+        }
+        .card-desc {
+            font-size: 0.85rem; color: rgba(255,255,255,0.45);
+            line-height: 1.55; margin-bottom: 12px;
+        }
+
+        /* 孔径函数迷你 Canvas */
+        .aperture-canvas {
+            display: block; width: 100%; height: 30px;
+            margin-bottom: 12px;
+            border-radius: 6px;
+            background: rgba(0,0,0,0.35);
+            image-rendering: auto;
+        }
+
+        /* 标签 */
+        .card-tags {
+            display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px;
+        }
+        .tag {
+            background: rgba(0,255,204,0.07);
+            color: rgba(0,255,204,0.7);
+            padding: 4px 10px; border-radius: 14px;
+            font-size: 0.75rem;
+            border: 1px solid rgba(0,255,204,0.12);
+            letter-spacing: 0.5px;
+        }
+        .tag.formula-tag {
+            background: rgba(160,180,220,0.07);
+            color: rgba(160,180,220,0.65);
+            border-color: rgba(160,180,220,0.12);
+            font-family: 'Consolas', 'Courier New', monospace;
+        }
+
+        /* 进入按钮 */
+        .card-enter {
+            display: inline-block; padding: 6px 18px;
+            border-radius: 16px; font-size: 0.8rem; font-weight: 500;
+            letter-spacing: 1px;
+            background: rgba(0,255,204,0.08);
+            color: rgba(0,255,204,0.8);
+            border: 1px solid rgba(0,255,204,0.2);
+            transition: all 0.3s ease;
+        }
+        .experiment-card:hover .card-enter {
+            background: rgba(0,255,204,0.15);
+            border-color: rgba(0,255,204,0.4);
+            box-shadow: 0 0 12px rgba(0,255,204,0.12);
+        }
+
+        /* ================================================
+           等厚干涉分区（牛顿环在外）
+           ================================================ */
+        .newton-section {
+            text-align: center; position: relative; z-index: 1;
+        }
+        .newton-section-label {
+            display: flex; align-items: center; justify-content: center;
+            gap: 14px; margin-bottom: 20px;
+            color: rgba(255,255,255,0.35); font-size: 0.85rem; letter-spacing: 2px;
+        }
+        .newton-section-label::before,
+        .newton-section-label::after {
+            content: ''; width: 60px; height: 1px;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.15), transparent);
+        }
+        .newton-card-wrapper {
+            max-width: 420px; margin: 0 auto;
+        }
+        .newton-card-wrapper .experiment-card {
+            border-color: rgba(255,200,100,0.12);
+        }
+        .newton-card-wrapper .experiment-card:hover {
+            border-color: rgba(255,200,100,0.35);
+            box-shadow: 0 12px 32px rgba(0,0,0,0.3), 0 0 20px rgba(255,200,100,0.06);
+        }
+        .newton-card-wrapper .card-enter {
+            background: rgba(255,200,100,0.08);
+            color: rgba(255,200,100,0.8);
+            border-color: rgba(255,200,100,0.2);
+        }
+        .newton-card-wrapper .experiment-card:hover .card-enter {
+            background: rgba(255,200,100,0.15);
+            border-color: rgba(255,200,100,0.4);
+            box-shadow: 0 0 12px rgba(255,200,100,0.12);
+        }
+        .newton-note {
+            display: inline-block; margin-top: 12px;
+            font-size: 0.78rem; color: rgba(255,255,255,0.25); letter-spacing: 1px;
+        }
+
+        footer {
+            text-align: center; padding: 40px 20px;
+            color: rgba(255,255,255,0.18); font-size: 0.8rem; letter-spacing: 1px;
+            position: relative; z-index: 1;
+        }
+
+        @media (max-width: 600px) {
+            header h1 { font-size: 1.8rem; }
+            .family-frame { padding: 20px 14px 16px; border-radius: 16px; }
+            .family-formula { font-size: 0.9rem; padding: 6px 14px; }
+            .experiment-card { padding: 16px 14px; }
+            .card-icon { font-size: 1.6rem; width: 36px; height: 36px; }
+            .card-title { font-size: 1rem; }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>🔬 物理实验模拟平台</h1>
+        <p>沉浸式虚拟物理实验室 · 探索波动光学的奥秘</p>
+    </header>
+
+    <div class="lab-container">
+        <h2 class="lab-title">🏛️ 物理实验大厅</h2>
+
+        <!-- ================================================
+             孔径函数家族大框
+             ================================================ -->
+        <div class="family-frame" id="familyFrame"
+             onclick="goToUnified(event)"
+             title="点击探索干涉与衍射统一的奥秘">
+
+            <div class="family-header">
+                <span class="family-formula">
+                    I(x) = |∫ A(ξ) · e<sup>&minus;ikxξ/L</sup> dξ|<sup>2</sup>
+                </span>
+                <span class="family-subtitle">—— 孔径函数家族 ——</span>
+            </div>
+
+            <div class="family-grid">
+                <!-- 单缝衍射 -->
+                <a href="SingleSlit/single-slit.html"
+                   class="experiment-card"
+                   onclick="event.stopPropagation()">
+                    <div class="card-top-row">
+                        <div class="card-icon">🔭</div>
+                        <div class="card-title-group">
+                            <div class="card-title">单缝衍射</div>
+                            <div class="card-aperture-label">A(ξ) = rect(ξ/a)  →  sinc² 分布</div>
+                        </div>
+                    </div>
+                    <canvas class="aperture-canvas" data-type="single"></canvas>
+                    <p class="card-desc">光波通过单缝产生的衍射图样，中央明纹集中约84%能量。</p>
+                    <div class="card-tags">
+                        <span class="tag">波动光学</span>
+                        <span class="tag formula-tag">sinc² 函数</span>
+                    </div>
+                    <span class="card-enter">进入实验 →</span>
+                </a>
+
+                <!-- 双缝干涉 -->
+                <a href="DoubleSlit_Experiment/index.html"
+                   class="experiment-card"
+                   onclick="event.stopPropagation()">
+                    <div class="card-top-row">
+                        <div class="card-icon">🌊</div>
+                        <div class="card-title-group">
+                            <div class="card-title">双缝干涉</div>
+                            <div class="card-aperture-label">A(ξ) = rect((ξ−d/2)/a) + rect((ξ+d/2)/a)  →  cos²×sinc²</div>
+                        </div>
+                    </div>
+                    <canvas class="aperture-canvas" data-type="double"></canvas>
+                    <p class="card-desc">两条狭缝的子波互相干涉，cos² 条纹受单缝包络调制。</p>
+                    <div class="card-tags">
+                        <span class="tag">波动光学</span>
+                        <span class="tag formula-tag">cos²×sinc²</span>
+                    </div>
+                    <span class="card-enter">进入实验 →</span>
+                </a>
+
+                <!-- 圆孔衍射 -->
+                <a href="CircularAperture/circular-aperture.html"
+                   class="experiment-card"
+                   onclick="event.stopPropagation()">
+                    <div class="card-top-row">
+                        <div class="card-icon">🎯</div>
+                        <div class="card-title-group">
+                            <div class="card-title">圆孔衍射</div>
+                            <div class="card-aperture-label">A(ξ,η) = circ(r/R)  →  Airy 斑</div>
+                        </div>
+                    </div>
+                    <canvas class="aperture-canvas" data-type="circular"></canvas>
+                    <p class="card-desc">圆形孔径产生同心艾里斑，决定光学仪器的分辨极限。</p>
+                    <div class="card-tags">
+                        <span class="tag">波动光学</span>
+                        <span class="tag formula-tag">Airy 斑</span>
+                    </div>
+                    <span class="card-enter">进入实验 →</span>
+                </a>
+
+                <!-- 光栅衍射 -->
+                <a href="Grating/grating-diffraction.html"
+                   class="experiment-card"
+                   onclick="event.stopPropagation()">
+                    <div class="card-top-row">
+                        <div class="card-icon">🌈</div>
+                        <div class="card-title-group">
+                            <div class="card-title">光栅衍射</div>
+                            <div class="card-aperture-label">A(ξ) = comb(ξ/d) × rect(包络)  →  多级主极大</div>
+                        </div>
+                    </div>
+                    <canvas class="aperture-canvas" data-type="grating"></canvas>
+                    <p class="card-desc">周期性梳状孔径产生锐利的主极大，光栅方程 d·sinθ = kλ。</p>
+                    <div class="card-tags">
+                        <span class="tag">波动光学</span>
+                        <span class="tag formula-tag">干涉×包络</span>
+                    </div>
+                    <span class="card-enter">进入实验 →</span>
+                </a>
+            </div>
+
+            <div class="family-hint">
+                <span class="family-hint-dot"></span>
+                <span class="family-hint-dot"></span>
+                <span class="family-hint-dot"></span>
+                点击框内空白处 · 探索干涉与衍射统一的奥秘
+                <span class="family-hint-dot"></span>
+                <span class="family-hint-dot"></span>
+                <span class="family-hint-dot"></span>
+            </div>
+        </div>
+
+        <!-- 等厚干涉实验 -->
+        <div class="newton-section">
+            <div class="newton-section-label">等厚干涉实验 —— 不同的物理机制</div>
+            <div class="newton-card-wrapper">
+                <a href="Newton_Experiment/newton-rings.html" class="experiment-card">
+                    <div class="card-top-row">
+                        <div class="card-icon">💡</div>
+                        <div class="card-title-group">
+                            <div class="card-title">牛顿环干涉</div>
+                            <div class="card-aperture-label">薄膜上下表面反射光干涉  →  同心圆环</div>
+                        </div>
+                    </div>
+                    <canvas class="aperture-canvas" data-type="newton"></canvas>
+                    <p class="card-desc">平凸透镜与平板玻璃间的空气薄膜产生等厚干涉，中心为暗斑。</p>
+                    <div class="card-tags">
+                        <span class="tag">等厚干涉</span>
+                        <span class="tag">半波损失</span>
+                    </div>
+                    <span class="card-enter">进入实验 →</span>
+                </a>
+            </div>
+            <div class="newton-note">基于薄膜干涉模型 · 非夫琅禾费衍射框架</div>
+        </div>
+    </div>
+
+    <footer>
+        大学光学实验仿真平台 · 基于惠更斯-菲涅尔原理自主构建数值计算引擎
+    </footer>
+
+    <script>
+        /**
+         * 点击大框空白区域 → 跳转到统一框架对比页面
+         */
+        function goToUnified(event) {
+            if (event.target.closest('a') || event.target.closest('button')) return;
+            window.location.href = 'unified-framework.html';
+        }
+
+        /**
+         * 绘制孔径函数迷你图
+         * 每个小 canvas 展示从上方俯视孔径的透光/遮光分布
+         */
+        function drawAllApertureCanvases() {
+            document.querySelectorAll('.aperture-canvas').forEach(canvas => {
+                const type = canvas.dataset.type;
+                const card = canvas.closest('.experiment-card');
+                const rect = canvas.getBoundingClientRect();
+                const dpr = window.devicePixelRatio || 1;
+                const w = rect.width * dpr;
+                const h = 30 * dpr;
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext('2d');
+                ctx.scale(dpr, dpr);
+                const cw = rect.width;
+                const ch = 30;
+
+                // 深色底板 + 网格
+                ctx.fillStyle = 'rgba(0,0,0,0.4)';
+                ctx.fillRect(0, 0, cw, ch);
+                ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+                ctx.lineWidth = 0.5;
+                for (let gx = 0; gx < cw; gx += 16) { ctx.beginPath(); ctx.moveTo(gx,0); ctx.lineTo(gx,ch); ctx.stroke(); }
+                ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+                ctx.beginPath(); ctx.moveTo(0,ch/2); ctx.lineTo(cw,ch/2); ctx.stroke();
+
+                const margin = 5;
+                const barH = ch - 2 * margin;
+                const barY = margin;
+                const cx = cw / 2;
+
+                switch(type) {
+                    case 'single': {
+                        // 单一宽矩形 —— 一条宽缝
+                        const slitW = cw * 0.65;
+                        const grad = ctx.createLinearGradient(cx - slitW/2, 0, cx + slitW/2, 0);
+                        grad.addColorStop(0, 'rgba(0,255,200,0.2)');
+                        grad.addColorStop(0.15, 'rgba(0,255,200,0.7)');
+                        grad.addColorStop(0.5, 'rgba(0,255,220,0.9)');
+                        grad.addColorStop(0.85, 'rgba(0,255,200,0.7)');
+                        grad.addColorStop(1, 'rgba(0,255,200,0.2)');
+                        ctx.fillStyle = grad;
+                        ctx.fillRect(cx - slitW/2, barY, slitW, barH);
+                        ctx.strokeStyle = 'rgba(0,255,200,0.3)';
+                        ctx.lineWidth = 0.8;
+                        ctx.strokeRect(cx - slitW/2, barY, slitW, barH);
+                        // 标注
+                        ctx.fillStyle = 'rgba(255,255,255,0.35)';
+                        ctx.font = '9px "Microsoft YaHei", sans-serif';
+                        ctx.textAlign = 'center';
+                        ctx.fillText('缝宽 a', cx, ch - 2);
+                        break;
+                    }
+                    case 'double': {
+                        // 两条分离的窄矩形
+                        const gap = cw * 0.22;
+                        const slitW = cw * 0.1;
+                        [cx - gap, cx + gap].forEach(xc => {
+                            const grad = ctx.createLinearGradient(xc - slitW/2, 0, xc + slitW/2, 0);
+                            grad.addColorStop(0, 'rgba(0,255,200,0.2)');
+                            grad.addColorStop(0.3, 'rgba(0,255,200,0.8)');
+                            grad.addColorStop(0.7, 'rgba(0,255,200,0.8)');
+                            grad.addColorStop(1, 'rgba(0,255,200,0.2)');
+                            ctx.fillStyle = grad;
+                            ctx.fillRect(xc - slitW/2, barY, slitW, barH);
+                            ctx.strokeStyle = 'rgba(0,255,200,0.3)';
+                            ctx.lineWidth = 0.8;
+                            ctx.strokeRect(xc - slitW/2, barY, slitW, barH);
+                        });
+                        // 间距标注
+                        ctx.fillStyle = 'rgba(255,255,255,0.35)';
+                        ctx.font = '9px "Microsoft YaHei", sans-serif';
+                        ctx.textAlign = 'center';
+                        ctx.fillText('缝距 d', cx, ch - 2);
+                        ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+                        ctx.lineWidth = 0.5;
+                        ctx.setLineDash([2, 2]);
+                        ctx.beginPath(); ctx.moveTo(cx - gap + 6, ch/2); ctx.lineTo(cx + gap - 6, ch/2); ctx.stroke();
+                        ctx.setLineDash([]);
+                        break;
+                    }
+                    case 'circular': {
+                        // 实心圆
+                        const r = Math.min(cw, ch) * 0.34;
+                        const grad = ctx.createRadialGradient(cx, ch/2, r*0.2, cx, ch/2, r);
+                        grad.addColorStop(0, 'rgba(0,255,200,0.85)');
+                        grad.addColorStop(0.7, 'rgba(0,255,200,0.5)');
+                        grad.addColorStop(1, 'rgba(0,255,200,0.1)');
+                        ctx.fillStyle = grad;
+                        ctx.beginPath(); ctx.arc(cx, ch/2, r, 0, Math.PI*2); ctx.fill();
+                        ctx.strokeStyle = 'rgba(0,255,200,0.3)';
+                        ctx.lineWidth = 0.8;
+                        ctx.stroke();
+                        ctx.fillStyle = 'rgba(255,255,255,0.35)';
+                        ctx.font = '9px "Microsoft YaHei", sans-serif';
+                        ctx.textAlign = 'center';
+                        ctx.fillText('直径 D', cx, ch - 2);
+                        break;
+                    }
+                    case 'grating': {
+                        // 多条等间距窄线
+                        const nSlits = 9;
+                        const spacing = cw * 0.75 / (nSlits - 1);
+                        const startX = cx - (nSlits - 1) * spacing / 2;
+                        const slitW = 3;
+                        for (let i = 0; i < nSlits; i++) {
+                            const xc = startX + i * spacing;
+                            ctx.fillStyle = i === 4 ? 'rgba(0,255,200,0.9)' : 'rgba(0,255,200,0.55)';
+                            ctx.fillRect(xc - slitW/2, barY, slitW, barH);
+                        }
+                        // 虚线包络
+                        ctx.setLineDash([3, 6]);
+                        ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+                        ctx.lineWidth = 0.6;
+                        const envW = (nSlits - 1) * spacing + 8;
+                        ctx.strokeRect(cx - envW/2, barY - 1, envW, barH + 2);
+                        ctx.setLineDash([]);
+                        ctx.fillStyle = 'rgba(255,255,255,0.35)';
+                        ctx.font = '9px "Microsoft YaHei", sans-serif';
+                        ctx.textAlign = 'center';
+                        ctx.fillText('周期 d  (虚线=单缝包络)', cx, ch - 2);
+                        break;
+                    }
+                    case 'newton': {
+                        // 同心圆（薄膜等厚干涉截面示意）
+                        const r1 = Math.min(cw, ch) * 0.38;
+                        const r2 = r1 * 0.8;
+                        const r3 = r2 * 0.55;
+                        ctx.strokeStyle = 'rgba(255,200,100,0.5)';
+                        ctx.lineWidth = 1;
+                        [r1, r2, r3].forEach(ri => {
+                            ctx.beginPath(); ctx.arc(cx, ch/2, ri, 0, Math.PI*2); ctx.stroke();
+                        });
+                        // 中心暗点
+                        ctx.fillStyle = 'rgba(255,200,100,0.7)';
+                        ctx.beginPath(); ctx.arc(cx, ch/2, 2.5, 0, Math.PI*2); ctx.fill();
+                        ctx.fillStyle = 'rgba(255,255,255,0.35)';
+                        ctx.font = '9px "Microsoft YaHei", sans-serif';
+                        ctx.textAlign = 'center';
+                        ctx.fillText('同心圆环  r² ∝ k', cx, ch - 2);
+                        break;
+                    }
+                }
+            });
+        }
+
+        // 页面加载 + 窗口 resize 时重绘
+        window.addEventListener('DOMContentLoaded', drawAllApertureCanvases);
+        window.addEventListener('resize', drawAllApertureCanvases);
+    </script>
+</body>
+</html>

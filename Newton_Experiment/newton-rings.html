@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <title>牛顿环实验仿真平台 | NewtonRings_Sim</title>
+    <link rel="shortcut icon" href="TemplateData/favicon.ico">
+    <link rel="stylesheet" href="TemplateData/style.css">
+    <script src="chart.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background-color: #050505; overflow: hidden; font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif; }
+        .layout-container { display: flex; height: 100vh; width: 100vw; position: relative; }
+        #left-panel, #right-panel { width: 360px; height: 100%; padding: 20px; overflow-y: auto; position: absolute; top: 0; z-index: 100; pointer-events: none; }
+        #left-panel { left: 0; padding-top: 60px; }
+        #right-panel { right: 0; }
+        .glass-card { background: rgba(15, 20, 30, 0.75); border: 1px solid rgba(0, 224, 192, 0.3); border-radius: 12px; box-shadow: 0 0 15px rgba(0, 224, 192, 0.15), inset 0 0 20px rgba(0, 224, 192, 0.05); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); margin-bottom: 20px; pointer-events: auto; transition: all 0.3s ease; overflow: hidden; }
+        .glass-card.collapsed .panel-content { display: none; }
+        .glass-card.collapsed .panel-header { border-bottom: none; }
+        .panel-header { display: flex; justify-content: space-between; align-items: center; padding: 15px 20px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); background: rgba(0, 0, 0, 0.2); }
+        .panel-title { font-size: 16px; font-weight: bold; color: #fff; display: flex; align-items: center; gap: 8px; }
+        .panel-content { padding: 20px; }
+        .btn-minimize { background: rgba(0, 224, 192, 0.1); border: 1px solid rgba(0, 224, 192, 0.4); color: #00e0c0; width: 28px; height: 28px; border-radius: 50%; cursor: pointer; transition: all 0.3s ease; display: flex; align-items: center; justify-content: center; font-weight: bold; user-select: none; font-family: monospace; }
+        .btn-minimize:hover { background: #00e0c0; color: #000; box-shadow: 0 0 10px #00e0c0; transform: scale(1.1); }
+        .principle-text { font-size: 13px; line-height: 1.6; color: #ccc; margin-bottom: 12px; }
+        .formula { background: rgba(0, 0, 0, 0.4); padding: 10px; border-radius: 6px; border-left: 3px solid #00e0c0; margin: 12px 0; font-family: 'Courier New', monospace; color: #a8d8ff; font-size: 12px; line-height: 1.5; }
+        .param-item { margin-bottom: 18px; }
+        .param-label { font-size: 13px; color: #bbb; display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+        .param-value { color: #00e0c0; font-weight: bold; font-size: 15px; text-shadow: 0 0 5px rgba(0, 224, 192, 0.5); }
+        input[type=range] { -webkit-appearance: none; width: 100%; background: transparent; }
+        input[type=range]:focus { outline: none; }
+        input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 4px; cursor: pointer; background: rgba(255, 255, 255, 0.2); border-radius: 2px; }
+        input[type=range]::-webkit-slider-thumb { height: 16px; width: 16px; border-radius: 50%; background: #00e0c0; box-shadow: 0 0 10px #00e0c0; cursor: pointer; -webkit-appearance: none; margin-top: -6px; transition: transform 0.1s; }
+        input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.2); }
+        #ring-chart { width: 100%; height: 220px; background: rgba(0, 0, 0, 0.5); border-radius: 8px; margin-top: 5px; border: 1px solid rgba(255, 255, 255, 0.1); }
+        .btn-back { position: absolute; top: 15px; left: 15px; z-index: 999; background: rgba(0,224,192,0.1); color: #00e0c0; padding: 8px 15px; text-decoration: none; border: 1px solid rgba(0,224,192,0.5); border-radius: 6px; font-weight: bold; font-size: 13px; backdrop-filter: blur(5px); transition: all 0.3s; pointer-events: auto; }
+        .btn-back:hover { background: rgba(0,224,192,0.3); box-shadow: 0 0 15px rgba(0,224,192,0.4); }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(0, 224, 192, 0.3); border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(0, 224, 192, 0.6); }
+        #unity-wrapper { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 1; }
+        #unity-container { width: 100% !important; height: 100% !important; margin: 0; }
+        #unity-canvas { width: 100% !important; height: 100% !important; background: #000; }
+        #unity-footer { display: none !important; }
+        .num-input { width: 65px; background: rgba(0, 0, 0, 0.6); border: 1px solid rgba(0, 224, 192, 0.5); color: #00e0c0; border-radius: 4px; text-align: center; font-weight: bold; font-family: 'Courier New', Courier, monospace; outline: none; padding: 2px 4px; transition: 0.3s; font-size:12px; }
+        .num-input:focus { background: rgba(0, 224, 192, 0.1); border-color: #00e0c0; box-shadow: 0 0 10px rgba(0,224,192,0.5); }
+        .data-modal { display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 650px; max-height: 80vh; z-index: 9999; background: rgba(10, 20, 30, 0.92); backdrop-filter: blur(15px); -webkit-backdrop-filter: blur(15px); border: 1px solid #00e0c0; border-radius: 12px; box-shadow: 0 0 50px rgba(0, 224, 192, 0.3); padding: 20px; color: #fff; }
+        .data-modal.active { display: block; }
+        .data-table { width: 100%; border-collapse: collapse; margin-top: 15px; text-align: center; }
+        .data-table th, .data-table td { border: 1px solid rgba(0, 224, 192, 0.3); padding: 8px; font-size: 13px; }
+        .data-table th { background: rgba(0, 224, 192, 0.1); color: #00e0c0; }
+        .btn-action { background: rgba(0,224,192,0.1); border: 1px solid #00e0c0; color: #00e0c0; padding: 8px 15px; border-radius: 6px; cursor: pointer; transition: 0.3s; font-weight: bold; margin-top: 15px; }
+        .btn-action:hover { background: #00e0c0; color: #000; box-shadow: 0 0 15px rgba(0,224,192,0.6); }
+        .close-btn { float: right; cursor: pointer; color: #ff4d4d; font-size: 20px; font-weight: bold; }
+        .close-btn:hover { text-shadow: 0 0 10px #ff4d4d; }
+        .reset-btn { background: rgba(255, 255, 255, 0.05); border: 1px solid #00e0c0; color: #00e0c0; padding: 10px 20px; cursor: pointer; border-radius: 4px; font-size: 14px; font-weight: bold; transition: all 0.3s ease; width: 100%; margin-top: 10px; }
+        .reset-btn:hover { background: rgba(0, 224, 192, 0.2); box-shadow: 0 0 15px rgba(0, 224, 192, 0.5); }
+        .reset-btn:active { transform: scale(0.95); }
+    </style>
+    <link rel="stylesheet" href="../assets/ai-assistant.css">
+</head>
+<body>
+    <a href="../index.html" class="btn-back">⬅️ 返回物理大厅</a>
+    <div onclick="toggleHelp()" style="position:absolute;top:17px;left:200px;z-index:200;width:36px;height:36px;border-radius:50%;background:rgba(0,224,192,0.1);border:2px solid #00e0c0;color:#00e0c0;text-align:center;line-height:32px;font-size:18px;cursor:pointer;font-weight:bold;box-shadow:0 0 15px rgba(0,224,192,0.3);pointer-events:auto;transition:0.3s;" onmouseover="this.style.background='rgba(0,224,192,0.3)'" onmouseout="this.style.background='rgba(0,224,192,0.1)'">?</div>
+
+    <!-- 操作指引弹窗 -->
+    <div id="helpModal" style="display:none;position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(0,0,0,0.75);z-index:200;justify-content:center;align-items:center;backdrop-filter:blur(8px);">
+        <div style="width:550px;background:linear-gradient(135deg,rgba(10,30,30,0.95),rgba(0,20,20,0.95));border:1px solid #00e0c0;border-top:4px solid #00e0c0;border-radius:8px;padding:30px;color:#e0e0e0;box-shadow:0 0 40px rgba(0,224,192,0.2);">
+            <h2 style="color:#00e0c0;margin-top:0;margin-bottom:20px;border-bottom:1px solid rgba(0,224,192,0.2);padding-bottom:10px;">🔬 虚拟仿真实验操作指引</h2>
+            <ul style="line-height:2.0;font-size:15px;padding-left:20px;margin-bottom:30px;">
+                <li><b>第一步：</b>调节 <b>波长(λ)</b>、<b>曲率半径(R)</b> 和 <b>折射率(n)</b>，观察牛顿环图样的变化。</li>
+                <li><b>第二步：</b>选择要记录的环数 <b>k</b>，点击 <b>"记录当前环数据"</b>。记录多个不同 k 值的数据（如 k=1,3,5,7,10...）。</li>
+                <li><b>第三步：</b>记录至少 3 组不同 k 的数据后，点击 <b>"打开分析大屏"</b>。系统将绘制 r² vs k 图并通过斜率计算曲率半径。</li>
+                <li><b>第四步：</b>对比计算得到的 R 与设定值，计算误差。导出 CSV 数据用于实验报告。</li>
+                <li style="color:#ffaa00;"><b>💡 核心发现：</b>r² ∝ k 呈线性关系，斜率 = λR/n。这是测量透镜曲率半径的经典方法。中心为暗斑（半波损失）。</li>
+            </ul>
+            <div style="text-align:center;"><button onclick="toggleHelp()" style="background:rgba(0,224,192,0.15);border:1px solid #00e0c0;color:#00e0c0;padding:10px 30px;border-radius:4px;cursor:pointer;font-size:16px;font-weight:bold;transition:0.3s;" onmouseover="this.style.background='rgba(0,224,192,0.4)'" onmouseout="this.style.background='rgba(0,224,192,0.15)'">开始实验</button></div>
+        </div>
+    </div>
+
+    <!-- 数据记录弹窗 -->
+    <div id="dataModal" class="data-modal">
+        <span class="close-btn" onclick="toggleDataModal()">✖</span>
+        <h3 style="color:#00e0c0;margin-bottom:10px;border-left:3px solid #00e0c0;padding-left:12px;">📋 实验数据记录表</h3>
+        <div style="max-height:300px;overflow-y:auto;">
+            <table class="data-table" id="dataTable">
+                <thead><tr><th>波长 λ (nm)</th><th>曲率半径 R (mm)</th><th>折射率 n</th><th>环数 k</th><th>暗环半径 r (mm)</th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </div>
+        <button class="btn-action" style="width:100%;border-color:#00ff9d;color:#00ff9d;" onclick="exportCSV()">📥 导出为 CSV / Excel</button>
+        <button class="btn-action" style="width:100%;border-color:#ff007f;color:#ff007f;margin-top:10px;" onclick="openAnalysisModal()">实验数据分析</button>
+    </div>
+
+    <!-- 分析大屏 -->
+    <div id="analysisModal" class="data-modal" style="width:880px;max-height:85vh;overflow-y:auto;padding:25px;background:linear-gradient(135deg,rgba(5,20,25,0.95),rgba(5,10,15,0.98));border:1px solid #ff007f;box-shadow:0 0 40px rgba(255,0,127,0.3);">
+        <div class="panel-header" style="margin-bottom:20px;background:none;border:none;padding:0;">
+            <h2 style="color:#ff007f;margin:0;font-size:20px;border-left:3px solid #ff007f;padding-left:12px;">🔬 牛顿环 - r² vs k 线性拟合分析</h2>
+            <div>
+                <button class="btn-action" style="margin:0;padding:6px 15px;font-size:13px;background:rgba(0,224,192,0.2);border-color:#00e0c0;color:#00e0c0;" onclick="backToDataModal()">⬅ 返回数据表</button>
+                <span class="close-btn" style="margin-left:20px;cursor:pointer;font-size:20px;" onclick="toggleAnalysisModal()">✖</span>
+            </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1.2fr 1fr;gap:20px;margin-bottom:20px;">
+            <div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+                    <p style="font-size:13px;color:#00e0c0;margin:0;">📈 r² vs k 线性拟合（验证 r² = λR/n · k）</p>
+                    <button onclick="downloadChart('chart_r2_vs_k','r2_vs_k_线性拟合')" style="background:rgba(0,224,192,0.1);border:1px solid #00e0c0;color:#00e0c0;border-radius:4px;padding:2px 8px;font-size:12px;cursor:pointer;">💾 保存图片</button>
+                </div>
+                <div style="background:rgba(0,0,0,0.4);padding:10px;border-radius:8px;height:220px;margin-bottom:15px;border:1px solid rgba(0,224,192,0.15);"><canvas id="chart_r2_vs_k"></canvas></div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+                    <p style="font-size:13px;color:#00d2ff;margin:0;">🌈 多波长环半径 r vs k 对比图</p>
+                    <button onclick="downloadChart('chart_multiWave','多波长环半径对比')" style="background:rgba(0,210,255,0.1);border:1px solid #00d2ff;color:#00d2ff;border-radius:4px;padding:2px 8px;font-size:12px;cursor:pointer;">💾 保存图片</button>
+                </div>
+                <div style="background:rgba(0,0,0,0.4);padding:10px;border-radius:8px;height:200px;border:1px solid rgba(0,210,255,0.15);"><canvas id="chart_multiWave"></canvas></div>
+            </div>
+            <div>
+                <p style="font-size:13px;color:#ffaa00;margin:0 0 5px 0;">📊 曲率半径：计算值 vs 设定值</p>
+                <div style="background:rgba(0,0,0,0.4);padding:10px;border-radius:8px;height:200px;margin-bottom:15px;border:1px solid rgba(255,170,0,0.15);"><canvas id="chart_R_compare"></canvas></div>
+                <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.1);padding:12px;border-radius:8px;font-size:12px;line-height:1.6;color:#ccc;max-height:220px;overflow-y:auto;">
+                    <b style="color:#ff007f;font-size:14px;">📝 定量物理分析报告</b>
+                    <div id="analysis_report_text" style="margin-top:8px;white-space:pre-wrap;">期待您的实验数据...请记录至少 3 个不同环数 k 的暗环半径 r 以激活线性拟合引擎。</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="layout-container">
+        <div id="unity-wrapper">
+            <div id="unity-container" class="unity-desktop">
+                <canvas id="unity-canvas" tabindex="-1"></canvas>
+                <div id="unity-loading-bar"><div id="unity-logo"></div><div id="unity-progress-bar-empty"><div id="unity-progress-bar-full"></div></div></div>
+                <div id="unity-warning"></div>
+                <div id="unity-footer"><div id="unity-webgl-logo"></div><div id="unity-fullscreen-button"></div><div id="unity-build-title">NewtonRings_Sim</div></div>
+            </div>
+        </div>
+
+        <div id="left-panel">
+            <div class="glass-card" id="card-principle">
+                <div class="panel-header">
+                    <div class="panel-title">📖 实验原理</div>
+                    <div class="btn-minimize" onclick="toggleCard('card-principle', this)">-</div>
+                </div>
+                <div class="panel-content">
+                    <div class="principle-text">牛顿环是由平凸透镜与平板玻璃之间的空气薄膜产生的等厚干涉现象，是光的波动性的重要证明。</div>
+                    <div class="formula">
+                        光程差公式：Δ = 2nd + λ/2<br>
+                        暗环半径：r = √(kλR/n)<br>
+                        明环半径：r = √((k-0.5)λR/n)<br>
+                        k=环数, λ=波长, R=曲率半径, n=折射率
+                    </div>
+                    <div class="principle-text" style="margin-bottom:0;">
+                        <b>核心关系：</b>r² ∝ k（线性）<br>
+                        斜率 = λR/n → 可由此求 R<br>
+                        中心为暗斑（半波损失）。
+                    </div>
+                </div>
+            </div>
+
+            
+            <div class="glass-card" id="card-chart">
+                <div class="panel-header">
+                    <div class="panel-title">📈 理论干涉环模拟</div>
+                    <div class="btn-minimize" onclick="toggleCard('card-chart', this)">-</div>
+                </div>
+                <div class="panel-content" style="padding-top:10px;"><canvas id="ring-chart"></canvas></div>
+            </div>
+        </div>
+
+        <div id="right-panel">
+            <div class="glass-card" id="card-controls">
+                <div class="panel-header">
+                    <div class="panel-title">🎛️ 实验参数控制</div>
+                    <div class="btn-minimize" onclick="toggleCard('card-controls', this)">-</div>
+                </div>
+                <div class="panel-content">
+                    <div class="param-item">
+                        <label class="param-label">光源波长: <span><input type="number" id="num_wave" class="num-input" style="color:#ffb840;border-color:#ffb840;" value="589" min="380" max="750" step="1"> nm</span></label>
+                        <input type="range" id="input_wave" min="380" max="750" value="589" class="param-slider" oninput="updateWavelength(this.value)">
+                    </div>
+                    <div class="param-item">
+                        <label class="param-label">曲率半径: <span><input type="number" id="num_radius" class="num-input" style="color:#40a0ff;border-color:#40a0ff;" value="2000" min="500" max="10000" step="10"> mm</span></label>
+                        <input type="range" id="input_radius" min="500" max="10000" value="2000" class="param-slider" oninput="updateRadius(this.value)">
+                    </div>
+                    <div class="param-item">
+                        <label class="param-label">折射率: <span><input type="number" id="num_refract" class="num-input" style="color:#00e0c0;border-color:#00e0c0;" value="1.00" min="1.00" max="2.00" step="0.01"></span></label>
+                        <input type="range" id="input_refract" min="1.00" max="2.00" value="1.00" step="0.01" class="param-slider" oninput="updateRefractiveIndex(this.value)">
+                    </div>
+                    <div class="param-item">
+                        <label class="param-label">记录环数 k: <span><input type="number" id="num_ringK" class="num-input" style="color:#ff6b8a;border-color:#ff6b8a;" value="1" min="1" max="20" step="1"></span></label>
+                        <input type="range" id="input_ringK" min="1" max="20" value="1" step="1" class="param-slider" oninput="updateRecordK(this.value)">
+                    </div>
+                    <div class="param-item">
+                        <label class="param-label">透镜间距: <span><input type="number" id="num_gap" class="num-input" style="color:#b090ff;border-color:#b090ff;" value="0" min="0" max="200" step="1"> μm</span></label>
+                        <input type="range" id="input_gap" min="0" max="200" value="0" class="param-slider" oninput="updateGap(this.value)">
+                    </div>
+                    <div class="param-item">
+                        <label class="param-label">光源强度: <span><input type="number" id="num_light" class="num-input" style="color:#ff9040;border-color:#ff9040;" value="1.0" min="0.1" max="3.0" step="0.1"></span></label>
+                        <input type="range" id="input_light" min="0.1" max="3.0" value="1.0" step="0.1" class="param-slider" oninput="updateLightIntensity(this.value)">
+                    </div>
+                    <div class="param-item" style="margin-bottom:5px;">
+                        <label class="param-label">显示环数: <span><input type="number" id="num_ringCount" class="num-input" style="color:#00c8e0;border-color:#00c8e0;" value="10" min="3" max="20" step="1"></span></label>
+                        <input type="range" id="input_ringCount" min="3" max="20" value="10" class="param-slider" oninput="updateRingCount(this.value)">
+                    </div>
+                    <div style="display:flex;gap:10px;margin-top:15px;">
+                        <button class="btn-action" style="flex:1;margin-top:0;" onclick="recordCurrentRing()">💾 记录当前环数据</button>
+                        <button class="btn-action" style="flex:1;margin-top:0;border-color:#ffeb3b;color:#ffeb3b;" onclick="toggleDataModal()">📊 查看数据</button>
+                    </div>
+                    <button onclick="resetExperiment()" class="reset-btn"><span>↺ 恢复默认实验参数</span></button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==================== UI 控制 ====================
+        function toggleCard(cardId, btnElement) {
+            const card = document.getElementById(cardId);
+            card.classList.toggle('collapsed');
+            btnElement.innerText = card.classList.contains('collapsed') ? '□' : '-';
+            if (cardId === 'card-chart' && !card.classList.contains('collapsed')) { setTimeout(() => { initRingChart(); updateRingChart(); }, 50); }
+        }
+        function toggleDataModal() { document.getElementById('dataModal').classList.toggle('active'); }
+        function toggleAnalysisModal() { document.getElementById('analysisModal').classList.toggle('active'); }
+        function backToDataModal() { toggleAnalysisModal(); document.getElementById('dataModal').classList.add('active'); }
+        function toggleHelp() { const m = document.getElementById('helpModal'); m.style.display = m.style.display === 'flex' ? 'none' : 'flex'; }
+
+        // ==================== Unity 变量 ====================
+        var container = document.querySelector("#unity-container");
+        var canvas = document.querySelector("#unity-canvas");
+        var loadingBar = document.querySelector("#unity-loading-bar");
+        var progressBarFull = document.querySelector("#unity-progress-bar-full");
+        var warningBanner = document.querySelector("#unity-warning");
+        var myUnityInstance = null;
+        var currentLightIntensity = 1.0;
+        let experimentData = [];
+        let currentK = 1;
+
+        function unityShowBanner(msg, type) {
+            function updateBannerVisibility() { warningBanner.style.display = warningBanner.children.length ? 'block' : 'none'; }
+            var div = document.createElement('div'); div.innerHTML = msg; warningBanner.appendChild(div);
+            if (type == 'error') div.style = 'background: red; padding: 10px;';
+            else { if (type == 'warning') div.style = 'background: yellow; padding: 10px;'; setTimeout(function() { warningBanner.removeChild(div); updateBannerVisibility(); }, 5000); }
+            updateBannerVisibility();
+        }
+
+        // ==================== Unity 加载（已修复：使用新版 Newton_Experiment.* 构建） ====================
+        var buildUrl = "Build";
+        var buildVer = "?v=" + Date.now();
+        var loaderUrl = buildUrl + "/Newton_Experiment.loader.js" + buildVer;
+        var config = {
+            dataUrl: buildUrl + "/Newton_Experiment.data" + buildVer,
+            frameworkUrl: buildUrl + "/Newton_Experiment.framework.js" + buildVer,
+            codeUrl: buildUrl + "/Newton_Experiment.wasm" + buildVer,
+            streamingAssetsUrl: "StreamingAssets", companyName: "DefaultCompany", productName: "NewtonRings_Sim", productVersion: "0.1.0", showBanner: unityShowBanner,
+        };
+        if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+            var meta = document.createElement('meta'); meta.name = 'viewport'; meta.content = 'width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes'; document.getElementsByTagName('head')[0].appendChild(meta);
+            container.className = "unity-mobile"; canvas.className = "unity-mobile";
+        } else { canvas.style.width = "100%"; canvas.style.height = "100%"; }
+        loadingBar.style.display = "block";
+
+        // 🔧 修复 Unity WebGL 截获键盘输入导致 HTML 输入框无法打字的问题
+        function fixKeyboardInput() {
+            var canvas = document.getElementById('unity-canvas');
+            var inputsActive = false;
+            document.addEventListener('focusin', function(e) {
+                if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
+                    inputsActive = true;
+                    if (canvas) canvas.blur();
+                }
+            });
+            document.addEventListener('focusout', function(e) {
+                if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
+                    inputsActive = false;
+                }
+            });
+            if (canvas) {
+                var origFocus = canvas.focus;
+                canvas.focus = function() {
+                    if (!inputsActive) {
+                        return (origFocus || HTMLElement.prototype.focus).apply(this, arguments);
+                    }
+                    return undefined;
+                };
+                canvas.blur();
+            }
+            document.querySelectorAll('input[type="number"], input[type="text"]').forEach(function(el) {
+                if (!el.getAttribute('tabindex')) el.setAttribute('tabindex', '1');
+            });
+        }
+
+        var script = document.createElement("script");
+        script.src = loaderUrl;
+        script.onload = () => {
+            createUnityInstance(canvas, config, (progress) => { progressBarFull.style.width = 100 * progress + "%"; })
+            .then((unityInstance) => { loadingBar.style.display = "none"; myUnityInstance = unityInstance; initRingChart(); updateRingChart(); fixKeyboardInput(); })
+            .catch((message) => { alert(message); });
+        };
+        document.body.appendChild(script);
+
+        // ==================== Unity 通信函数 ====================
+        function updateWavelength(val) { document.getElementById('input_wave').value=val; document.getElementById('num_wave').value=val; if(myUnityInstance) myUnityInstance.SendMessage('ExperimentManager','ReceiveWavelength',parseFloat(val)); updateRingChart(); }
+        function updateRadius(val) { document.getElementById('input_radius').value=val; document.getElementById('num_radius').value=val; if(myUnityInstance) myUnityInstance.SendMessage('ExperimentManager','ReceiveRadius',parseFloat(val)); updateRingChart(); }
+        function updateRefractiveIndex(val) { document.getElementById('input_refract').value=val; document.getElementById('num_refract').value=val; if(myUnityInstance) myUnityInstance.SendMessage('ExperimentManager','ReceiveRefractiveIndex',parseFloat(val)); updateRingChart(); }
+        function updateGap(val) { document.getElementById('input_gap').value=val; document.getElementById('num_gap').value=val; if(myUnityInstance) myUnityInstance.SendMessage('ExperimentManager','ReceiveGap',parseFloat(val)); updateRingChart(); }
+        function updateLightIntensity(val) { document.getElementById('input_light').value=val; document.getElementById('num_light').value=val; currentLightIntensity=parseFloat(val); if(myUnityInstance) myUnityInstance.SendMessage('ExperimentManager','ReceiveLightIntensity',parseFloat(val)); updateRingChart(); }
+        function updateRingCount(val) { document.getElementById('input_ringCount').value=val; document.getElementById('num_ringCount').value=val; if(myUnityInstance) myUnityInstance.SendMessage('ExperimentManager','ReceiveRingCount',parseInt(val)); updateRingChart(); }
+        function updateRecordK(val) { currentK = parseInt(val); document.getElementById('input_ringK').value=val; document.getElementById('num_ringK').value=val; }
+
+        // ==================== 牛顿环 Canvas 绘制 ====================
+        let chartCtx, chartWidth, chartHeight;
+        function initRingChart() {
+            const chart = document.getElementById('ring-chart'); if (!chart) return;
+            chartCtx = chart.getContext('2d'); chartWidth = chart.offsetWidth; chartHeight = chart.offsetHeight;
+            chart.width = chartWidth * window.devicePixelRatio; chart.height = chartHeight * window.devicePixelRatio;
+            chartCtx.scale(window.devicePixelRatio, window.devicePixelRatio); updateRingChart();
+        }
+        function updateRingChart() {
+            if (!chartCtx || chartWidth === 0) return;
+            chartCtx.clearRect(0, 0, chartWidth, chartHeight);
+            const λ_nm = parseFloat(document.getElementById('num_wave').value);
+            const R_mm = parseFloat(document.getElementById('num_radius').value);
+            const n = parseFloat(document.getElementById('num_refract').value);
+            const ringCount = parseInt(document.getElementById('num_ringCount').value);
+            const gap_um = parseFloat(document.getElementById('num_gap').value);
+            const scale = 55; const centerX = chartWidth/2; const centerY = chartHeight/2;
+            const λ_mm = λ_nm * 1e-6;
+            chartCtx.beginPath(); chartCtx.arc(centerX, centerY, 6, 0, Math.PI*2); chartCtx.fillStyle = '#111'; chartCtx.fill();
+            for (let k = 1; k <= ringCount; k++) {
+                const r_mm = Math.sqrt(k * λ_mm * R_mm / n);
+                const gapEffect = 1 - (gap_um / 400);
+                const final_r_px = r_mm * scale * Math.max(0.2, gapEffect);
+                chartCtx.beginPath(); chartCtx.arc(centerX, centerY, final_r_px, 0, Math.PI*2);
+                chartCtx.strokeStyle = k % 2 === 1 ? `rgba(255,255,255,${currentLightIntensity})` : `rgba(0,224,192,${currentLightIntensity})`;
+                chartCtx.lineWidth = Math.max(1.5, 2*currentLightIntensity); chartCtx.stroke();
+            }
+            chartCtx.fillStyle = '#bbb'; chartCtx.font = '12px Microsoft YaHei'; chartCtx.fillText('暗环(白)/明环(青)', 10, chartHeight-10);
+        }
+
+        // ==================== 双向绑定：数字输入框 ====================
+        function bindNumInput(numId, sliderId, updateFn) {
+            const numBox = document.getElementById(numId);
+            numBox.addEventListener('change', (e) => {
+                let v = parseFloat(e.target.value);
+                const slider = document.getElementById(sliderId);
+                let min = parseFloat(slider.min), max = parseFloat(slider.max);
+                if (v < min || v > max) { v = v < min ? min : max; numBox.style.backgroundColor="rgba(255,0,0,0.5)"; setTimeout(()=>{numBox.style.backgroundColor="";},300); }
+                numBox.value = v; slider.value = v;
+                updateFn(v);
+            });
+        }
+        bindNumInput('num_wave', 'input_wave', updateWavelength);
+        bindNumInput('num_radius', 'input_radius', updateRadius);
+        bindNumInput('num_refract', 'input_refract', updateRefractiveIndex);
+        bindNumInput('num_gap', 'input_gap', updateGap);
+        bindNumInput('num_light', 'input_light', updateLightIntensity);
+        bindNumInput('num_ringCount', 'input_ringCount', updateRingCount);
+        bindNumInput('num_ringK', 'input_ringK', updateRecordK);
+
+        // ==================== 数据记录 ====================
+        function recordCurrentRing() {
+            const λ_nm = parseFloat(document.getElementById('num_wave').value);
+            const R_mm = parseFloat(document.getElementById('num_radius').value);
+            const n = parseFloat(document.getElementById('num_refract').value);
+            const k = parseInt(document.getElementById('num_ringK').value);
+            const λ_mm = λ_nm * 1e-6;
+            const r_mm = Math.sqrt(k * λ_mm * R_mm / n);
+            experimentData.push({ wave: λ_nm, radius: R_mm, refract: n, k: k, r: r_mm.toFixed(4) });
+            const tbody = document.querySelector('#dataTable tbody');
+            tbody.innerHTML += `<tr><td>${λ_nm}</td><td>${R_mm}</td><td>${n.toFixed(2)}</td><td>${k}</td><td style="color:#00e0c0;">${r_mm.toFixed(4)}</td></tr>`;
+            // Auto-increment k for convenience
+            const nextK = Math.min(k + 2, 20);
+            currentK = nextK;
+            document.getElementById('input_ringK').value = nextK;
+            document.getElementById('num_ringK').value = nextK;
+            alert(`✅ 第 ${k} 级暗环数据已记录！r = ${r_mm.toFixed(4)} mm。k 已自动递增至 ${nextK}。`);
+        }
+
+        function exportCSV() {
+            if(experimentData.length === 0) return alert("没有可导出的数据！");
+            let csv = "data:text/csv;charset=utf-8,﻿波长 λ (nm),曲率半径 R (mm),折射率 n,环数 k,暗环半径 r (mm)\n";
+            experimentData.forEach(r => csv += `${r.wave},${r.radius},${r.refract},${r.k},${r.r}\n`);
+            const link = document.createElement("a"); link.href = encodeURI(csv); link.download = "牛顿环实验数据.csv";
+            document.body.appendChild(link); link.click(); document.body.removeChild(link);
+        }
+
+        // ==================== 数据分析引擎 ====================
+        let chartR2vsK = null, chartMultiWave = null, chartRCompare = null;
+
+        function openAnalysisModal() {
+            if (experimentData.length < 3) return alert("需至少记录 3 组数据（不同 k 值）以激活线性拟合引擎！");
+            document.getElementById('dataModal').classList.remove('active');
+            toggleAnalysisModal();
+            setTimeout(drawAnalysisCharts, 100);
+        }
+
+        function drawAnalysisCharts() {
+            let sorted = [...experimentData].sort((a,b) => parseInt(a.k) - parseInt(b.k));
+            let kVals = sorted.map(d => parseInt(d.k));
+            let rVals = sorted.map(d => parseFloat(d.r));
+            let r2Vals = rVals.map(r => r * r);
+
+            // Chart 1: r² vs k with linear fit
+            // Linear regression: r² = slope * k + intercept
+            let n_pts = kVals.length;
+            let sumX = kVals.reduce((a,b)=>a+b,0), sumY = r2Vals.reduce((a,b)=>a+b,0);
+            let sumXY = kVals.reduce((a,b,i)=>a+b*r2Vals[i],0), sumX2 = kVals.reduce((a,b)=>a+b*b,0);
+            let slope = (n_pts*sumXY - sumX*sumY) / (n_pts*sumX2 - sumX*sumX);
+            let intercept = (sumY - slope*sumX) / n_pts;
+            // R²
+            let yMean = sumY / n_pts;
+            let ssRes = r2Vals.reduce((a,b,i)=>a+Math.pow(b-(slope*kVals[i]+intercept),2), 0);
+            let ssTot = r2Vals.reduce((a,b)=>a+Math.pow(b-yMean,2), 0);
+            let rSquared = 1 - ssRes/ssTot;
+
+            let fitLine = kVals.map(k => slope*k + intercept);
+            // Calculate R from slope: slope = λR/n, so R = slope*n/λ
+            let λ_ref = parseFloat(document.getElementById('num_wave').value);
+            let n_ref = parseFloat(document.getElementById('num_refract').value);
+            let R_calculated = slope * n_ref / (λ_ref * 1e-6);
+            let R_set = parseFloat(document.getElementById('num_radius').value);
+            let errorPct = Math.abs(R_calculated - R_set) / R_set * 100;
+
+            if(chartR2vsK) chartR2vsK.destroy();
+            chartR2vsK = new Chart(document.getElementById('chart_r2_vs_k').getContext('2d'), {
+                type: 'scatter', data: { datasets: [
+                    { label: '实验数据点', data: kVals.map((k,i)=>({x:k, y:r2Vals[i]})), borderColor: '#ff007f', backgroundColor: '#ff007f', pointRadius: 6 },
+                    { label: `线性拟合 (R²=${rSquared.toFixed(4)})`, data: kVals.map((k,i)=>({x:k, y:fitLine[i]})), borderColor: '#00e0c0', pointRadius: 0, showLine: true, borderWidth: 2 }
+                ]},
+                options: { responsive: true, maintainAspectRatio: false, scales: { x:{title:{display:true,text:'环数 k',color:'#ccc'},ticks:{stepSize:1}}, y:{title:{display:true,text:'r² (mm²)',color:'#ccc'}} }, plugins: { tooltip: { callbacks: { label: ctx => ctx.dataset.label.includes('拟合') ? `拟合: r²=${(slope*ctx.parsed.x+intercept).toFixed(3)}` : `数据: r²=${ctx.parsed.y.toFixed(3)}` } } } }
+            });
+
+            // Chart 2: Multi-wavelength r vs k
+            let waves = [400, λ_ref, 700];
+            let waveColors = ['#8b5cf6', '#00e0c0', '#ff4d4d'];
+            let multiDatasets = waves.map((w,i) => {
+                let rData = [];
+                for(let k=1; k<=15; k++) rData.push({x:k, y:Math.sqrt(k * w*1e-6 * R_set / n_ref)});
+                return { label: `${w} nm`, data: rData, borderColor: waveColors[i], pointRadius: 0, showLine: true, borderWidth: 2, fill: false };
+            });
+            if(chartMultiWave) chartMultiWave.destroy();
+            chartMultiWave = new Chart(document.getElementById('chart_multiWave').getContext('2d'), {
+                type: 'scatter', data: { datasets: multiDatasets },
+                options: { responsive: true, maintainAspectRatio: false, scales: { x:{title:{display:true,text:'环数 k',color:'#ccc'}}, y:{title:{display:true,text:'暗环半径 r (mm)',color:'#ccc'}} } }
+            });
+
+            // Chart 3: R comparison bar chart
+            if(chartRCompare) chartRCompare.destroy();
+            chartRCompare = new Chart(document.getElementById('chart_R_compare').getContext('2d'), {
+                type: 'bar', data: { labels: ['设定值 R_set', '计算值 R_calc'], datasets: [
+                    { label: '曲率半径 (mm)', data: [R_set, R_calculated], backgroundColor: ['rgba(0,224,192,0.4)', 'rgba(255,0,127,0.6)'], borderColor: ['#00e0c0', '#ff007f'], borderWidth: 2 }
+                ]},
+                options: { responsive: true, maintainAspectRatio: false, scales: { y:{title:{display:true,text:'R (mm)',color:'#ccc'}} }, plugins: { tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y.toFixed(0)} mm` } } } }
+            });
+
+            // Report
+            let repBox = document.getElementById('analysis_report_text');
+            let report = `【线性拟合结果】r² = ${slope.toFixed(4)} · k + ${intercept.toFixed(4)}\n`;
+            report += `拟合优度 R² = ${rSquared.toFixed(4)}（越接近1越理想）。\n\n`;
+            report += `【曲率半径计算】斜率 = λR/n → R = 斜率·n/λ\n`;
+            report += `R_calculated = ${slope.toFixed(4)} × ${n_ref.toFixed(2)} / ${(λ_ref*1e-6).toExponential(2)} = ${R_calculated.toFixed(0)} mm\n`;
+            report += `R_set = ${R_set} mm\n`;
+            report += `相对误差 = ${errorPct.toFixed(2)}%\n\n`;
+            report += `【物理解释】中心为暗斑证明半波损失的存在。\n环间距随k增大而减小（r ∝ √k，非线性）。`;
+            repBox.innerText = report;
+        }
+
+        // ==================== 重置 ====================
+        function resetExperiment() {
+            updateWavelength(589); updateRadius(2000); updateRefractiveIndex(1.00); updateGap(0);
+            updateLightIntensity(1.0); updateRingCount(10); updateRecordK(1);
+            ['num_wave','num_radius','num_refract','num_gap','num_light','num_ringCount','num_ringK'].forEach(id => {
+                const el = document.getElementById(id);
+                if(el) el.value = id==='num_wave'?589:id==='num_radius'?2000:id==='num_refract'?1.00:id==='num_gap'?0:id==='num_light'?1.0:id==='num_ringCount'?10:1;
+            });
+        }
+
+        // ==================== 图表下载 ====================
+        function downloadChart(canvasId, fileName) {
+            const orig = document.getElementById(canvasId);
+            if (!orig) return;
+            const tmp = document.createElement('canvas');
+            tmp.width = orig.width; tmp.height = orig.height;
+            const ctx = tmp.getContext('2d');
+            ctx.fillStyle = '#0b1320'; ctx.fillRect(0, 0, tmp.width, tmp.height);
+            ctx.drawImage(orig, 0, 0);
+            const link = document.createElement('a');
+            link.download = fileName + '.png'; link.href = tmp.toDataURL('image/png', 1.0);
+            document.body.appendChild(link); link.click(); document.body.removeChild(link);
+        }
+
+        window.addEventListener('resize', () => { initRingChart(); });
+        window.onload = () => { setTimeout(toggleHelp, 300); };
+    </script>
+    <script src="../assets/ai-qa-presets.js"></script>
+    <script src="../assets/ai-static-bridge.js"></script>
+<script src="../assets/ai-assistant.js"></script>
+    <script>
+        initAIAssistant({
+            experimentName: '牛顿环干涉',
+            experimentTopic: '牛顿环、等厚干涉、光的波动性、透镜曲率半径测量',
+            getContext: () => {
+                const waveEl = document.getElementById('num_wave');
+                const radiusEl = document.getElementById('num_radius');
+                const refractEl = document.getElementById('num_refract');
+                const ringKEl = document.getElementById('num_ringK');
+                return {
+                    '波长 λ': (waveEl ? waveEl.value : '?') + ' nm',
+                    '曲率半径 R': (radiusEl ? radiusEl.value : '?') + ' mm',
+                    '折射率 n': (refractEl ? refractEl.value : '?'),
+                    '当前环序 k': (ringKEl ? ringKEl.value : '?')
+                };
+            },
+            quickQuestions: [
+                '牛顿环是怎么形成的？',
+                '为什么牛顿环中心是暗斑？',
+                '如何通过牛顿环测量透镜曲率半径？',
+                '等厚干涉和等倾干涉有什么区别？'
+            ],
+            themeColor: '#00e0c0'
+        });
+    </script>
+</body>
+</html>
